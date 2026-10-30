@@ -53,6 +53,25 @@ public abstract class AbstractEntityQueryResult {
     resultElementCollectionTargets.putAll(collectionResults);
   }
 
+  /**
+   * Merges the $expand and @ElementCollection results of another batch of the same query.
+   */
+  protected final void mergeDependentResults(final AbstractEntityQueryResult other) {
+    other.resultRelationshipTargets.forEach((path, result) -> resultRelationshipTargets.merge(path, result, (
+        existing, added) -> existing.merge(added)));
+    other.resultElementCollectionTargets.forEach((attribute, result) -> resultElementCollectionTargets.merge(
+        attribute, result, (existing, added) -> existing.merge(added)));
+  }
+
+  /**
+   * Merges the rows of another batch of the same query, both grouped by the key of the owning entity. Every batch
+   * contains all rows of an owning entity, but nested owning entities (e.g. the same target of a to-one $expand) can be
+   * part of several batches, so the rows of the first batch are kept.
+   */
+  static void mergeResult(final Map<String, List<Tuple>> result, final Map<String, List<Tuple>> other) {
+    other.forEach(result::putIfAbsent);
+  }
+
   public final Map<JPAAssociationPath, ExpandQueryEntityResult> getExpandChildren() {
     return resultRelationshipTargets;
   }

@@ -43,6 +43,17 @@ public final class ExpandQueryEntityResult extends AbstractEntityQueryResult {
   }
 
   /**
+   * Merges the result of another batch of the same $expand into this result.
+   *
+   * @return This result.
+   */
+  public ExpandQueryEntityResult merge(final ExpandQueryEntityResult other) {
+    mergeResult(resultValues, other.resultValues);
+    mergeDependentResults(other);
+    return this;
+  }
+
+  /**
    *
    * @return The navigation path that the expand result represents.
    */

@@ -60,10 +60,10 @@ import jakarta.persistence.criteria.Subquery;
 public abstract class AbstractCriteriaQueryBuilder<QT extends CriteriaQuery<DT>, DT> extends AbstractQueryBuilder {
 
   /**
-   * Maximum number of key values (rows x key columns) bound as parameters to restrict dependent queries.
-   * Uses lowest element limit of IN list (Oracle: 1000)
+   * Maximum number of key values (rows x key columns) bound as parameters to restrict one dependent query, larger
+   * pages are split into batches. Uses lowest element limit of IN list (Oracle: 1000). Not final for tests only.
    */
-  private static final int MAX_START_ENTITY_KEY_VALUES = 1000;
+  static int maxStartEntityKeyValues = 1000;
 
   protected static enum InitializationState {
     NotInitialized, Initialized;
@@ -400,40 +400,72 @@ public abstract class AbstractCriteriaQueryBuilder<QT extends CriteriaQuery<DT>,
     if (!hasQueryLimits() || !navigationQueryList.isEmpty() || queryResult.isEmpty()) {
       return Collections.emptyList();
     }
-    final int numberOfKeyValues = queryResult.size() * jpaStartNavigationKeyBuilder.getNavigationKeyPaths().size();
-    if (numberOfKeyValues > MAX_START_ENTITY_KEY_VALUES) {
-      LOG.log(Level.INFO, "The result of {0} with $top/$skip has {1} rows ({2} key values, maximum is {3}), the "
-          + "queries for $expand/@ElementCollection will not be limited to these rows and may load much more rows than "
-          + "required", new Object[] { jpaStartNavigationKeyBuilder.getNavigationLabel(), queryResult.size(),
-              numberOfKeyValues, MAX_START_ENTITY_KEY_VALUES });
-      return Collections.emptyList();
-    }
     return queryResult;
   }
 
   /**
+   * Databases limit the number of parameters, so the rows to restrict dependent queries are split into batches. Every
+   * batch is restricted by its own query and the results are merged.
+   *
+   * @param rows The result of {@link #determineStartEntityRowsForDependentQueries(List)}.
+   * @return The batches to {@link #setStartEntityRows(List) limit} the dependent queries, a single empty batch if
+   * dependent queries must not be limited.
+   */
+  protected final List<List<Tuple>> splitIntoBatches(final List<Tuple> rows) {
+    if (rows.isEmpty()) {
+      return Collections.singletonList(rows);
+    }
+    final int batchSize = determineBatchSize();
+    final List<List<Tuple>> batches = new ArrayList<>();
+    for (int i = 0; i < rows.size(); i += batchSize) {
+      batches.add(rows.subList(i, Math.min(i + batchSize, rows.size())));
+    }
+    return batches;
+  }
+
+  private int determineBatchSize() {
+    return Math.max(1, maxStartEntityKeyValues / jpaStartNavigationKeyBuilder.getNavigationKeyPaths().size());
+  }
+
+  /**
    * @param rows The rows of {@link #getQueryStartFrom() starting} entity the query must be limited to.
-   * @see #determineStartEntityRowsForDependentQueries(List)
+   * @see #splitIntoBatches(List)
    */
   protected final void setStartEntityRows(final List<Tuple> rows) {
     this.startEntityRows = rows;
+  }
+
+  /**
+   * Pads the rows to the next power of two (at most the batch size) by repeating the last row. The repeated key values
+   * don't change the result, but the database gets only a few different statements instead of one for every page size
+   * and can reuse their query plans.
+   */
+  private List<Tuple> padStartEntityRows() {
+    final int size = startEntityRows.size();
+    final int paddedSize = size <= 1 ? size : Math.min(Integer.highestOneBit(size - 1) << 1, determineBatchSize());
+    final List<Tuple> rows = new ArrayList<>(startEntityRows);
+    while (rows.size() < paddedSize) {
+      rows.add(startEntityRows.get(size - 1));
+    }
+    return rows;
   }
 
   private jakarta.persistence.criteria.Expression<Boolean> createWhereFromStartEntityRows() {
     if (startEntityRows.isEmpty()) {
       return null;
     }
+    final List<Tuple> rows = padStartEntityRows();
     final List<JPASelector> keyPaths = jpaStartNavigationKeyBuilder.getNavigationKeyPaths();
     if (keyPaths.size() == 1) {
-      final List<Object> keyValues = new ArrayList<>(startEntityRows.size());
-      for (final Tuple row : startEntityRows) {
+      final List<Object> keyValues = new ArrayList<>(rows.size());
+      for (final Tuple row : rows) {
         keyValues.add(row.get(keyPaths.get(0).getAlias()));
       }
       return createStartEntityKeyPath(keyPaths.get(0)).in(keyValues);
     }
     // multiple key columns cannot be expressed as IN
     jakarta.persistence.criteria.Expression<Boolean> whereCondition = null;
-    for (final Tuple row : startEntityRows) {
+    for (final Tuple row : rows) {
       jakarta.persistence.criteria.Expression<Boolean> rowCondition = null;
       for (final JPASelector keyPath : keyPaths) {
         rowCondition = combineAND(rowCondition,

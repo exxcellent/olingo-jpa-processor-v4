@@ -321,16 +321,18 @@ public class EntityQueryBuilder extends AbstractCriteriaQueryBuilder<CriteriaQue
     final EntityManager em = getEntityManager();
 
     for (final Entry<NavigationViaExpand, JPAAssociationPath> itemExpand : expandMapList.entrySet()) {
-      // an expand is handled as navigation to that entity type, so we can (re)use the entity query
-      final EntityQueryBuilder expandQuery = new EntityQueryBuilder(context, itemExpand.getKey(), em, serviceMetadata);
-      expandQuery.setStartEntityRows(startEntityRows);
       LOG.log(Level.FINE, "Process $expand for: " + getQueryResultNavigationKeyBuilder().getNavigationLabel() + "#"
           + itemExpand.getValue().getAlias());
-      final QueryEntityResult expandResult = expandQuery.executeInternal(true);
-      // convert result list to expand entity navigation key mapping structure
-      allExpResults.put(itemExpand.getValue(), new ExpandQueryEntityResult(itemExpand.getValue(), expandResult,
-          expandQuery
-          .getLastAffectingNavigationKeyBuilder()));
+      for (final List<Tuple> batch : splitIntoBatches(startEntityRows)) {
+        // an expand is handled as navigation to that entity type, so we can (re)use the entity query
+        final EntityQueryBuilder expandQuery = new EntityQueryBuilder(context, itemExpand.getKey(), em,
+            serviceMetadata);
+        expandQuery.setStartEntityRows(batch);
+        final QueryEntityResult expandResult = expandQuery.executeInternal(true);
+        // convert result list to expand entity navigation key mapping structure
+        allExpResults.merge(itemExpand.getValue(), new ExpandQueryEntityResult(itemExpand.getValue(), expandResult,
+            expandQuery.getLastAffectingNavigationKeyBuilder()), ExpandQueryEntityResult::merge);
+      }
     }
 
     return allExpResults;
@@ -626,11 +628,12 @@ public class EntityQueryBuilder extends AbstractCriteriaQueryBuilder<CriteriaQue
     for (final Entry<JPAAttribute<?>, List<JPASelector>> entry : elementCollectionMap.entrySet()) {
       // create separate SELECT for every entry (affected attribute)
       final JPAAttribute<?> attribute = entry.getKey();
-      final ElementCollectionQueryBuilder query = new ElementCollectionQueryBuilder(owningType, attribute,
-          entry.getValue(), getContext(), getNavigation(), getEntityManager());
-      query.setStartEntityRows(startEntityRows);
-      final QueryElementCollectionResult result = query.execute();
-      allResults.put(attribute, result);
+      for (final List<Tuple> batch : splitIntoBatches(startEntityRows)) {
+        final ElementCollectionQueryBuilder query = new ElementCollectionQueryBuilder(owningType, attribute,
+            entry.getValue(), getContext(), getNavigation(), getEntityManager());
+        query.setStartEntityRows(batch);
+        allResults.merge(attribute, query.execute(), QueryElementCollectionResult::merge);
+      }
     }
     return allResults;
   }

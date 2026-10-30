@@ -416,7 +416,7 @@ public class TestJPAProcessorExpand extends TestBase {
 
   /**
    * The $expand or @ElementCollection of a page ($top/$skip) must be the same as for the same entities without
-   * paging.
+   * paging. Checked with one query per $expand/@ElementCollection and with one query per row of the page (batches).
    *
    * @param options Additional query options, used for the complete and the paged request.
    * @param collection The $expand or @ElementCollection attribute that must not be empty for the page. Compared without
@@ -431,6 +431,19 @@ public class TestJPAProcessorExpand extends TestBase {
     final ArrayNode all = complete.getJsonObjectValues();
     assertTrue(all.size() > skip + top);
 
+    assertPageHasSameContent(all, entitySet, orderBy, options, collection, skip, top);
+    final int maxKeyValues = AbstractCriteriaQueryBuilder.maxStartEntityKeyValues;
+    try {
+      AbstractCriteriaQueryBuilder.maxStartEntityKeyValues = 1;
+      assertPageHasSameContent(all, entitySet, orderBy, options, collection, skip, top);
+    } finally {
+      AbstractCriteriaQueryBuilder.maxStartEntityKeyValues = maxKeyValues;
+    }
+  }
+
+  private void assertPageHasSameContent(final ArrayNode all, final String entitySet, final String orderBy,
+      final UnaryOperator<URIBuilder> options, final String collection, final int skip, final int top)
+          throws IOException, ODataException {
     final ServerCallSimulator paged = new ServerCallSimulator(persistenceAdapter, options.apply(newUriBuilder()
         .appendEntitySetSegment(entitySet).orderBy(orderBy)).skip(skip).top(top));
     paged.execute(HttpStatusCode.OK.getStatusCode());
