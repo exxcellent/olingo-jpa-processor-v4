@@ -82,10 +82,10 @@ public interface JPAODataDatabaseProcessor {
    * than an IN list. The limit counts all key values (rows x key columns), so each query contains at least one row and
    * the limit should not be lower than the number of key columns of an entity.
    *
-   * @return {@link #getMaxKeyValuesPerQuery()} by default.
+   * @return 500 by default, the tested limit of Derby: 800 values of a compound key worked, 1000 failed.
    */
   default int getMaxCompoundKeyValuesPerQuery() {
-    return getMaxKeyValuesPerQuery();
+    return 500;
   }
 
 }

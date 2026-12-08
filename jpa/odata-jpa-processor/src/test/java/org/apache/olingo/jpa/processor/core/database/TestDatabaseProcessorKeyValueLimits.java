@@ -22,6 +22,9 @@ public class TestDatabaseProcessorKeyValueLimits {
 
   @Test
   public void testDerbyStaysBelowCompoundKeyLimit() {
+    // the default processor may also be used with Derby
+    assertMaxLimits(new JPA_DefaultDatabaseProcessor(), 1000, 999,
+        "Derby failed with 1000 compound key values, the generated method gets too large");
     assertMaxLimits(new JPA_DERBYDatabaseProcessor(), 65535, 999,
         "Derby failed with 1000 compound key values, the generated method gets too large");
   }
