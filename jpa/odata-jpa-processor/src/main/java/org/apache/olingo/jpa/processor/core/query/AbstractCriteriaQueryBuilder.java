@@ -54,16 +54,11 @@ import jakarta.persistence.criteria.From;
 import jakarta.persistence.criteria.Join;
 import jakarta.persistence.criteria.JoinType;
 import jakarta.persistence.criteria.Path;
+import jakarta.persistence.criteria.Predicate;
 import jakarta.persistence.criteria.Selection;
 import jakarta.persistence.criteria.Subquery;
 
 public abstract class AbstractCriteriaQueryBuilder<QT extends CriteriaQuery<DT>, DT> extends AbstractQueryBuilder {
-
-  /**
-   * Maximum number of key values (rows x key columns) bound as parameters to restrict one dependent query, larger
-   * pages are split into batches. Uses lowest element limit of IN list (Oracle: 1000). Not final for tests only.
-   */
-  static int maxStartEntityKeyValues = 1000;
 
   protected static enum InitializationState {
     NotInitialized, Initialized;
@@ -423,8 +418,12 @@ public abstract class AbstractCriteriaQueryBuilder<QT extends CriteriaQuery<DT>,
     return batches;
   }
 
+  /**
+   * @return The number of rows per batch, so that rows x key columns stay within the limit of the database.
+   */
   private int determineBatchSize() {
-    return Math.max(1, maxStartEntityKeyValues / jpaStartNavigationKeyBuilder.getNavigationKeyPaths().size());
+    final int maxKeyValues = getContext().getDatabaseProcessor().getMaxKeyValuesPerQuery();
+    return Math.max(1, maxKeyValues / jpaStartNavigationKeyBuilder.getNavigationKeyPaths().size());
   }
 
   /**
@@ -463,17 +462,17 @@ public abstract class AbstractCriteriaQueryBuilder<QT extends CriteriaQuery<DT>,
       }
       return createStartEntityKeyPath(keyPaths.get(0)).in(keyValues);
     }
-    // multiple key columns cannot be expressed as IN
-    jakarta.persistence.criteria.Expression<Boolean> whereCondition = null;
+    // multiple key columns cannot be expressed as IN. One OR over all rows instead of nesting them pairwise, a batch
+    // can contain hundreds of rows.
+    final List<Predicate> rowConditions = new ArrayList<>(rows.size());
     for (final Tuple row : rows) {
-      jakarta.persistence.criteria.Expression<Boolean> rowCondition = null;
+      final List<Predicate> keyConditions = new ArrayList<>(keyPaths.size());
       for (final JPASelector keyPath : keyPaths) {
-        rowCondition = combineAND(rowCondition,
-            getCriteriaBuilder().equal(createStartEntityKeyPath(keyPath), row.get(keyPath.getAlias())));
+        keyConditions.add(getCriteriaBuilder().equal(createStartEntityKeyPath(keyPath), row.get(keyPath.getAlias())));
       }
-      whereCondition = combineOR(whereCondition, rowCondition);
+      rowConditions.add(getCriteriaBuilder().and(keyConditions.toArray(new Predicate[0])));
     }
-    return whereCondition;
+    return getCriteriaBuilder().or(rowConditions.toArray(new Predicate[0]));
   }
 
   private Path<?> createStartEntityKeyPath(final JPASelector keyPath) {

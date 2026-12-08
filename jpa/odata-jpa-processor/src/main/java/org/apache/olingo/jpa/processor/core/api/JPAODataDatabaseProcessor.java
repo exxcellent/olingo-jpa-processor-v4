@@ -64,4 +64,15 @@ public interface JPAODataDatabaseProcessor {
   List<?> executeFunctionQuery(UriResourceFunction uriResourceFunction, JPAFunction jpaFunction,
       JPAEntityType<?> returnType, EntityManager em) throws ODataApplicationException;
 
+  /**
+   * The maximum number of key values bound as parameters to restrict one query, e.g. the keys of a page ($top/$skip)
+   * for the queries of $expand and @ElementCollection. More key values are split into several queries. Each query
+   * contains at least one row, so the limit should not be lower than the number of key columns of an entity.
+   *
+   * @return 1000 by default, the lowest known limit: Oracle allows at most 1000 elements in an IN list.
+   */
+  default int getMaxKeyValuesPerQuery() {
+    return 1000;
+  }
+
 }

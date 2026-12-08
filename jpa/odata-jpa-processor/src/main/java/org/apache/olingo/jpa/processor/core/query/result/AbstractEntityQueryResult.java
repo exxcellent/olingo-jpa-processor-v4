@@ -64,9 +64,9 @@ public abstract class AbstractEntityQueryResult {
   }
 
   /**
-   * Merges the rows of another batch of the same query, both grouped by the key of the owning entity. Every batch
-   * contains all rows of an owning entity, but nested owning entities (e.g. the same target of a to-one $expand) can be
-   * part of several batches, so the rows of the first batch are kept.
+   * Merges the rows of another batch of the same query, both grouped by the key of the owning entity. The keys of
+   * nested results start with the keys of their parents, so every key belongs to one batch only and no rows are
+   * replaced.
    */
   static void mergeResult(final Map<String, List<Tuple>> result, final Map<String, List<Tuple>> other) {
     other.forEach(result::putIfAbsent);

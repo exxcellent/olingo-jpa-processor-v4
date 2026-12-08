@@ -23,12 +23,19 @@ import org.apache.olingo.client.api.uri.QueryOption;
 import org.apache.olingo.client.api.uri.URIBuilder;
 import org.apache.olingo.commons.api.ex.ODataException;
 import org.apache.olingo.commons.api.http.HttpStatusCode;
+import org.apache.olingo.jpa.processor.core.database.JPA_H2DatabaseProcessor;
+import org.apache.olingo.jpa.processor.core.mapping.JPAAdapter;
 import org.apache.olingo.jpa.processor.core.util.ServerCallSimulator;
 import org.apache.olingo.jpa.processor.core.util.TestBase;
+import org.apache.olingo.jpa.processor.core.util.TestGenericJPAPersistenceAdapter;
+import org.apache.olingo.jpa.test.util.AbstractTest;
+import org.apache.olingo.jpa.test.util.Constant;
+import org.apache.olingo.jpa.test.util.DataSourceHelper;
 import org.junit.jupiter.api.Test;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.NullNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 
@@ -299,6 +306,29 @@ public class TestJPAProcessorExpand extends TestBase {
     final ServerCallSimulator helper = new ServerCallSimulator(persistenceAdapter, uriBuilder);
     helper.execute(HttpStatusCode.PRECONDITION_FAILED.getStatusCode());
   }
+
+  /**
+   * The $expand of a page ($top/$skip) is restricted to the keys of that page, so $top/$skip within the $expand would
+   * no longer refer to all rows of the $expand. They must stay rejected.
+   */
+  @Test
+  public void testExpandWithInvalidNestedTopOfPage() throws IOException, ODataException {
+    final URIBuilder uriBuilder = newUriBuilder().appendEntitySetSegment("Organizations").orderBy("ID").skip(1).top(3)
+        .expandWithOptions("Roles", Map.of(QueryOption.TOP, 1));
+    final ServerCallSimulator helper = new ServerCallSimulator(persistenceAdapter, uriBuilder);
+    helper.execute(HttpStatusCode.PRECONDITION_FAILED.getStatusCode());
+  }
+
+  /**
+   * @see #testExpandWithInvalidNestedTopOfPage()
+   */
+  @Test
+  public void testExpandWithInvalidNestedSkipOfPage() throws IOException, ODataException {
+    final URIBuilder uriBuilder = newUriBuilder().appendEntitySetSegment("Organizations").orderBy("ID").skip(1).top(3)
+        .expandWithOptions("Roles", Map.of(QueryOption.SKIP, 1));
+    final ServerCallSimulator helper = new ServerCallSimulator(persistenceAdapter, uriBuilder);
+    helper.execute(HttpStatusCode.PRECONDITION_FAILED.getStatusCode());
+  }
   
   @Test
   public void testExpandWithOrderByDescTopSkipAndExternalOrderBy() throws IOException, ODataException {
@@ -431,20 +461,26 @@ public class TestJPAProcessorExpand extends TestBase {
     final ArrayNode all = complete.getJsonObjectValues();
     assertTrue(all.size() > skip + top);
 
-    assertPageHasSameContent(all, entitySet, orderBy, options, collection, skip, top);
-    final int maxKeyValues = AbstractCriteriaQueryBuilder.maxStartEntityKeyValues;
+    assertPageHasSameContent(persistenceAdapter, all, entitySet, orderBy, options, collection, skip, top);
+    // the tests use H2 (see TestBase), a limit of one key value means one query per row of the page
+    final JPAAdapter oneKeyValuePerQuery = new TestGenericJPAPersistenceAdapter(Constant.PUNIT_NAME, AbstractTest
+        .buildEntityManagerFactoryProperties(DataSourceHelper.DatabaseType.H2), new JPA_H2DatabaseProcessor() {
+          @Override
+          public int getMaxKeyValuesPerQuery() {
+            return 1;
+          }
+        });
     try {
-      AbstractCriteriaQueryBuilder.maxStartEntityKeyValues = 1;
-      assertPageHasSameContent(all, entitySet, orderBy, options, collection, skip, top);
+      assertPageHasSameContent(oneKeyValuePerQuery, all, entitySet, orderBy, options, collection, skip, top);
     } finally {
-      AbstractCriteriaQueryBuilder.maxStartEntityKeyValues = maxKeyValues;
+      oneKeyValuePerQuery.dispose();
     }
   }
 
-  private void assertPageHasSameContent(final ArrayNode all, final String entitySet, final String orderBy,
-      final UnaryOperator<URIBuilder> options, final String collection, final int skip, final int top)
-          throws IOException, ODataException {
-    final ServerCallSimulator paged = new ServerCallSimulator(persistenceAdapter, options.apply(newUriBuilder()
+  private void assertPageHasSameContent(final JPAAdapter adapter, final ArrayNode all, final String entitySet,
+      final String orderBy, final UnaryOperator<URIBuilder> options, final String collection, final int skip,
+      final int top) throws IOException, ODataException {
+    final ServerCallSimulator paged = new ServerCallSimulator(adapter, options.apply(newUriBuilder()
         .appendEntitySetSegment(entitySet).orderBy(orderBy)).skip(skip).top(top));
     paged.execute(HttpStatusCode.OK.getStatusCode());
     final ArrayNode page = paged.getJsonObjectValues();
@@ -463,9 +499,30 @@ public class TestJPAProcessorExpand extends TestBase {
 
   private static List<String> sortedEntries(final JsonNode collection) {
     final List<String> entries = new ArrayList<>();
-    collection.forEach(entry -> entries.add(entry.toString()));
+    collection.forEach(entry -> entries.add(sortedProperties(entry).toString()));
     Collections.sort(entries);
     return entries;
+  }
+
+  /**
+   * The order of the properties depends on the JPA provider, e.g. it differs between two Hibernate entity manager
+   * factories.
+   */
+  private static JsonNode sortedProperties(final JsonNode node) {
+    if (node.isObject()) {
+      final List<String> names = new ArrayList<>();
+      node.fieldNames().forEachRemaining(names::add);
+      Collections.sort(names);
+      final ObjectNode sorted = JsonNodeFactory.instance.objectNode();
+      names.forEach(name -> sorted.set(name, sortedProperties(node.get(name))));
+      return sorted;
+    }
+    if (node.isArray()) {
+      final ArrayNode sorted = JsonNodeFactory.instance.arrayNode();
+      node.forEach(element -> sorted.add(sortedProperties(element)));
+      return sorted;
+    }
+    return node;
   }
 
   @Test
