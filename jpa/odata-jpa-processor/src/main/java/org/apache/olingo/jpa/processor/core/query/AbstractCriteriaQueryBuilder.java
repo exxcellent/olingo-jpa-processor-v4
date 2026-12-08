@@ -468,11 +468,15 @@ public abstract class AbstractCriteriaQueryBuilder<QT extends CriteriaQuery<DT>,
     }
     // multiple key columns cannot be expressed as IN. One OR over all rows instead of nesting them pairwise, a batch
     // can contain hundreds of rows.
+    final List<Path<?>> keyColumns = new ArrayList<>(keyPaths.size());
+    for (final JPASelector keyPath : keyPaths) {
+      keyColumns.add(createStartEntityKeyPath(keyPath));
+    }
     final List<Predicate> rowConditions = new ArrayList<>(rows.size());
     for (final Tuple row : rows) {
       final List<Predicate> keyConditions = new ArrayList<>(keyPaths.size());
-      for (final JPASelector keyPath : keyPaths) {
-        keyConditions.add(getCriteriaBuilder().equal(createStartEntityKeyPath(keyPath), row.get(keyPath.getAlias())));
+      for (int i = 0; i < keyPaths.size(); i++) {
+        keyConditions.add(getCriteriaBuilder().equal(keyColumns.get(i), row.get(keyPaths.get(i).getAlias())));
       }
       rowConditions.add(getCriteriaBuilder().and(keyConditions.toArray(new Predicate[0])));
     }
