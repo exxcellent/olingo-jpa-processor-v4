@@ -66,13 +66,26 @@ public interface JPAODataDatabaseProcessor {
 
   /**
    * The maximum number of key values bound as parameters to restrict one query, e.g. the keys of a page ($top/$skip)
-   * for the queries of $expand and @ElementCollection. More key values are split into several queries. Each query
-   * contains at least one row, so the limit should not be lower than the number of key columns of an entity.
+   * for the queries of $expand and @ElementCollection. More key values are split into several queries. Used for
+   * entities with one key column (<code>key IN (...)</code>).
    *
    * @return 1000 by default, the lowest known limit: Oracle allows at most 1000 elements in an IN list.
+   * @see #getMaxCompoundKeyValuesPerQuery()
    */
   default int getMaxKeyValuesPerQuery() {
-    return 1000;
+    return 1_000;
+  }
+
+  /**
+   * Like {@link #getMaxKeyValuesPerQuery()}, for entities with several key columns. Their keys are restricted with
+   * <code>(a = ? AND b = ?) OR (a = ? AND b = ?) OR ...</code>, which some databases and JPA providers handle much worse
+   * than an IN list. The limit counts all key values (rows x key columns), so each query contains at least one row and
+   * the limit should not be lower than the number of key columns of an entity.
+   *
+   * @return {@link #getMaxKeyValuesPerQuery()} by default.
+   */
+  default int getMaxCompoundKeyValuesPerQuery() {
+    return getMaxKeyValuesPerQuery();
   }
 
 }

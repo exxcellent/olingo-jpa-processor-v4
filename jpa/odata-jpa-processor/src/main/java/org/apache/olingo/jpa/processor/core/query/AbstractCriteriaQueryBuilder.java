@@ -422,8 +422,10 @@ public abstract class AbstractCriteriaQueryBuilder<QT extends CriteriaQuery<DT>,
    * @return The number of rows per batch, so that rows x key columns stay within the limit of the database.
    */
   private int determineBatchSize() {
-    final int maxKeyValues = getContext().getDatabaseProcessor().getMaxKeyValuesPerQuery();
-    return Math.max(1, maxKeyValues / jpaStartNavigationKeyBuilder.getNavigationKeyPaths().size());
+    final int keyColumns = jpaStartNavigationKeyBuilder.getNavigationKeyPaths().size();
+    final int maxKeyValues = keyColumns == 1 ? getContext().getDatabaseProcessor().getMaxKeyValuesPerQuery()
+        : getContext().getDatabaseProcessor().getMaxCompoundKeyValuesPerQuery();
+    return Math.max(1, maxKeyValues / keyColumns);
   }
 
   /**

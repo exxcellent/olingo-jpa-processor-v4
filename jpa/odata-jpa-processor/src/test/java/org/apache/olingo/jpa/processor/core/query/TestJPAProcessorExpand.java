@@ -469,6 +469,11 @@ public class TestJPAProcessorExpand extends TestBase {
           public int getMaxKeyValuesPerQuery() {
             return 1;
           }
+
+          @Override
+          public int getMaxCompoundKeyValuesPerQuery() {
+            return 1;
+          }
         });
     try {
       assertPageHasSameContent(oneKeyValuePerQuery, all, entitySet, orderBy, options, collection, skip, top);

@@ -12,4 +12,21 @@ public class JPA_HSQLDBDatabaseProcessor extends AbstractJPADatabaseProcessor {
 		final CriteriaBuilder cb = getCriteriaBuilder();
 		return cb.function("TO_DATE", value.getJavaType(), value, cb.literal("YYYY-MM-DD"));
 	}
+
+	/**
+	 * IN lists with 100,000 values were tested successfully.
+	 */
+	@Override
+	public int getMaxKeyValuesPerQuery() {
+		return 10_000;
+	}
+
+	/**
+	 * Tested with two, three and five key columns: 1500 values worked, EclipseLink failed with a StackOverflowError at
+	 * 2000 values of a two column key.
+	 */
+	@Override
+	public int getMaxCompoundKeyValuesPerQuery() {
+		return 1_000;
+	}
 }
