@@ -169,12 +169,17 @@ public class EntityQueryBuilder extends AbstractCriteriaQueryBuilder<CriteriaQue
     final PathSelectors paths = buildSelectionPathList(uriResource);
     List<JPASelector> usedPaths = new LinkedList<JPASelector>(paths.getRequestedPaths());    
     boolean hasExpands = processExpandOption && !Util.determineExpands(getServiceDocument(), getNavigation()).isEmpty();
-    if(hasExpands || getQueryEndType().hasStream()) {
+    final boolean selectsAdditionalPaths = hasExpands || getQueryEndType().hasStream();
+    if(selectsAdditionalPaths) {
       //for expands and streams we have to select at least also the key and stream attributes for later... 
       usedPaths.addAll(paths.getAdditionalPaths());
     }
     
     final Map<JPAAttribute<?>, List<JPASelector>> elementCollectionMap = separateElementCollectionPaths(usedPaths);
+    if (!selectsAdditionalPaths && !elementCollectionMap.isEmpty()) {
+      // the @ElementCollection rows are assigned to their owner by its key
+      usedPaths.addAll(paths.getAdditionalPaths());
+    }
 
     // use selection for reduced list
     final List<Selection<?>> joinSelections = createSelectClause(usedPaths);
