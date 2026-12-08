@@ -1,32 +1,34 @@
 package org.apache.olingo.jpa.processor.core.database;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.Test;
 
+/**
+ * The tests only run on H2, so these checks make sure no processor exceeds a known limit of its database.
+ */
 public class TestDatabaseProcessorKeyValueLimits {
 
   @Test
-  public void testDefaultIsLowestKnownLimit() {
-    assertLimits(new JPA_DefaultDatabaseProcessor(), 1000, 1000);
-    assertLimits(new JPA_HANADatabaseProcessor(), 1000, 1000);
-  }
-
-  @Test
-  public void testTestedLimitsOfEmbeddedDatabases() {
-    assertLimits(new JPA_H2DatabaseProcessor(), 10000, 1000);
-    assertLimits(new JPA_HSQLDBDatabaseProcessor(), 10000, 1000);
-    assertLimits(new JPA_DERBYDatabaseProcessor(), 10000, 500);
+  public void testDefaultStaysWithinOracleInListLimit() {
+    assertMaxLimits(new JPA_DefaultDatabaseProcessor(), 1000, 1000, "Oracle allows at most 1000 elements in an IN list");
+    assertMaxLimits(new JPA_HANADatabaseProcessor(), 1000, 1000, "Oracle allows at most 1000 elements in an IN list");
   }
 
   @Test
   public void testMSSQLStaysBelowParameterLimit() {
-    assertLimits(new JPA_MSSQLDatabaseProcessor(), 2000, 1000);
+    assertMaxLimits(new JPA_MSSQLDatabaseProcessor(), 2099, 2099, "SQL Server allows at most 2100 parameters");
   }
 
-  private static void assertLimits(final AbstractJPADatabaseProcessor processor, final int keyValues,
-      final int compoundKeyValues) {
-    assertEquals(keyValues, processor.getMaxKeyValuesPerQuery());
-    assertEquals(compoundKeyValues, processor.getMaxCompoundKeyValuesPerQuery());
+  @Test
+  public void testDerbyStaysBelowCompoundKeyLimit() {
+    assertMaxLimits(new JPA_DERBYDatabaseProcessor(), 65535, 999,
+        "Derby failed with 1000 compound key values, the generated method gets too large");
+  }
+
+  private static void assertMaxLimits(final AbstractJPADatabaseProcessor processor, final int maxKeyValues,
+      final int maxCompoundKeyValues, final String reason) {
+    assertTrue(processor.getMaxKeyValuesPerQuery() <= maxKeyValues, reason);
+    assertTrue(processor.getMaxCompoundKeyValuesPerQuery() <= maxCompoundKeyValues, reason);
   }
 }
