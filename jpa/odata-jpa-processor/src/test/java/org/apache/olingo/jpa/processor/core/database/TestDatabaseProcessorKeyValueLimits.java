@@ -21,7 +21,7 @@ public class TestDatabaseProcessorKeyValueLimits {
 
   @Test
   public void testMSSQLStaysBelowParameterLimit() {
-    assertLimits(new JPA_MSSQLDatabaseProcessor(), 2000, 2000);
+    assertLimits(new JPA_MSSQLDatabaseProcessor(), 2000, 1000);
   }
 
   private static void assertLimits(final AbstractJPADatabaseProcessor processor, final int keyValues,

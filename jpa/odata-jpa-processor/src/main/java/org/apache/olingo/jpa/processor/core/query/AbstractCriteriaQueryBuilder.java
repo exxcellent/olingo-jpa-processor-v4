@@ -377,8 +377,9 @@ public abstract class AbstractCriteriaQueryBuilder<QT extends CriteriaQuery<DT>,
 
   /**
    * $top/$skip cannot be applied to dependent queries ($expand, @ElementCollection), because they select another number
-   * of rows. So a query with {@link #hasQueryLimits() limits} has to hand over its result to limit the dependent
-   * queries to the entities of that result.
+   * of rows. So a query with $top has to hand over its result to limit the dependent queries to the entities of that
+   * result. With $skip only, the result is the rest of the entities: limiting the dependent queries to them would split
+   * them into many queries, but hardly reduce the rows they read.
    *
    * @param queryResult The result of this query.
    * @return The rows to {@link #setStartEntityRows(List) limit} dependent queries or an empty list if dependent
@@ -392,7 +393,7 @@ public abstract class AbstractCriteriaQueryBuilder<QT extends CriteriaQuery<DT>,
     }
     // with navigation the rows are no longer rows of the starting entity (this is always the case for dependent
     // queries, so an unrestricted dependent query never restricts its own dependent queries)
-    if (!hasQueryLimits() || !navigationQueryList.isEmpty() || queryResult.isEmpty()) {
+    if (determineTopValue() == null || !navigationQueryList.isEmpty() || queryResult.isEmpty()) {
       return Collections.emptyList();
     }
     return queryResult;
@@ -413,7 +414,8 @@ public abstract class AbstractCriteriaQueryBuilder<QT extends CriteriaQuery<DT>,
     final int batchSize = determineBatchSize();
     final List<List<Tuple>> batches = new ArrayList<>();
     for (int i = 0; i < rows.size(); i += batchSize) {
-      batches.add(rows.subList(i, Math.min(i + batchSize, rows.size())));
+      // a copy, not a view of the result list of this query
+      batches.add(new ArrayList<>(rows.subList(i, Math.min(i + batchSize, rows.size()))));
     }
     return batches;
   }

@@ -438,6 +438,34 @@ public class TestJPAProcessorExpand extends TestBase {
         .expandWithOptions("Children", expandOptions), "Children", 2, 2);
   }
 
+  /**
+   * With $skip only, the dependent queries are not limited to the rows of the result, but the result must be the same.
+   */
+  @Test
+  public void testExpandWithSkipOnly() throws IOException, ODataException {
+    final ServerCallSimulator complete = new ServerCallSimulator(persistenceAdapter, newUriBuilder()
+        .appendEntitySetSegment("Organizations").orderBy("ID").expand("Roles"));
+    complete.execute(HttpStatusCode.OK.getStatusCode());
+    final ArrayNode all = complete.getJsonObjectValues();
+
+    final int skip = 2;
+    final ServerCallSimulator paged = new ServerCallSimulator(persistenceAdapter, newUriBuilder()
+        .appendEntitySetSegment("Organizations").orderBy("ID").expand("Roles").skip(skip));
+    paged.execute(HttpStatusCode.OK.getStatusCode());
+    final ArrayNode page = paged.getJsonObjectValues();
+
+    assertEquals(all.size() - skip, page.size());
+    int numberOfRoles = 0;
+    for (int i = 0; i < page.size(); i++) {
+      final ObjectNode expected = ((ObjectNode) all.get(skip + i)).deepCopy();
+      final ObjectNode actual = ((ObjectNode) page.get(i)).deepCopy();
+      assertEquals(sortedEntries(expected.remove("Roles")), sortedEntries(actual.remove("Roles")));
+      assertEquals(expected, actual);
+      numberOfRoles += page.get(i).get("Roles").size();
+    }
+    assertTrue(numberOfRoles > 0);
+  }
+
   @Test
   public void testElementCollectionWithTopSkip() throws IOException, ODataException {
     // the page contains the persons 97 and 98 having phone numbers, but not 96 and 99
