@@ -11,8 +11,8 @@ import org.apache.olingo.jpa.processor.core.util.ServerCallSimulator;
 import org.apache.olingo.jpa.processor.core.util.TestBase;
 import org.junit.jupiter.api.Test;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ArrayNode;
 
 import jakarta.persistence.EntityManager;
 
@@ -37,12 +37,12 @@ public class TestJPAProcessorExpandLargePage extends TestBase {
     assertEquals(ORGANIZATIONS, organizations.size());
     for (int i = 0; i < ORGANIZATIONS; i++) {
       final JsonNode organization = organizations.get(i);
-      final String id = organization.get("ID").asText();
+      final String id = organization.get("ID").asString();
       final ArrayNode roles = (ArrayNode) organization.get("Roles");
       assertEquals(id(i), id);
       assertEquals(i % 2 == 0 ? 1 : 0, roles.size(), id);
       if (i % 2 == 0) {
-        assertEquals(id, roles.get(0).get("BusinessPartnerID").asText());
+        assertEquals(id, roles.get(0).get("BusinessPartnerID").asString());
       }
     }
 
@@ -51,7 +51,7 @@ public class TestJPAProcessorExpandLargePage extends TestBase {
         "RoleCategory eq '" + ROLE + "'").orderBy("BusinessPartnerID").top(ORGANIZATIONS).expand("BusinessPartner"));
     assertEquals(ORGANIZATIONS / 2, roles.size());
     for (final JsonNode role : roles) {
-      assertEquals(role.get("BusinessPartnerID").asText(), role.get("BusinessPartner").get("ID").asText());
+      assertEquals(role.get("BusinessPartnerID").asString(), role.get("BusinessPartner").get("ID").asString());
     }
   }
 
