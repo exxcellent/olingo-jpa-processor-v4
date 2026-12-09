@@ -142,6 +142,25 @@ public class TestJPAProcessorExpand extends TestBase {
   }
 
   @Test
+  public void testExpandOfNavigationResultPage() throws IOException, ODataException {
+    final ServerCallSimulator all = new ServerCallSimulator(persistenceAdapter, newUriBuilder()
+        .appendEntitySetSegment("Organizations").appendKeySegment("2").appendNavigationSegment("Roles").orderBy(
+            "RoleCategory").expand("BusinessPartner"));
+    all.execute(HttpStatusCode.OK.getStatusCode());
+    final ServerCallSimulator page = new ServerCallSimulator(persistenceAdapter, newUriBuilder()
+        .appendEntitySetSegment("Organizations").appendKeySegment("2").appendNavigationSegment("Roles").orderBy(
+            "RoleCategory").skip(1).top(1).expand("BusinessPartner"));
+    page.execute(HttpStatusCode.OK.getStatusCode());
+
+    final ArrayNode allRoles = all.getJsonObjectValues();
+    final ArrayNode pageRoles = page.getJsonObjectValues();
+    assertTrue(allRoles.size() > 1);
+    assertEquals(1, pageRoles.size());
+    assertEquals(allRoles.get(1), pageRoles.get(0));
+    assertEquals("2", pageRoles.get(0).get("BusinessPartner").get("ID").asString());
+  }
+
+  @Test
   public void testExpandEntityViaComplexProperty() throws IOException, ODataException {
     final URIBuilder uriBuilder = newUriBuilder().appendEntitySetSegment("Organizations").appendKeySegment(
         "3").appendNavigationSegment("Address").expand("AdministrativeDivision");
