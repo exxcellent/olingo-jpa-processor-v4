@@ -183,8 +183,7 @@ public class EntityQueryBuilder extends AbstractCriteriaQueryBuilder<CriteriaQue
 
     // use selection for reduced list
     final List<Selection<?>> joinSelections = createSelectClause(usedPaths);
-
-    cq.multiselect(joinSelections);
+    cq.select(getCriteriaBuilder().tuple(joinSelections));
 
     final jakarta.persistence.criteria.Expression<Boolean> whereClause = createWhere();
     if (whereClause != null) {

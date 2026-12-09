@@ -104,7 +104,7 @@ class ElementCollectionQueryBuilder extends AbstractCriteriaQueryBuilder<Criteri
         .getExternalName() + ")" : ""));
     try {
       final List<Selection<?>> selections = createSelectClause(paths);
-      cq.multiselect(selections);
+      cq.select(getCriteriaBuilder().tuple(selections));
       final Expression<Boolean> where = createWhere();
       if (where != null) {
         cq.where(where);
