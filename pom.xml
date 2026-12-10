@@ -332,7 +332,7 @@
 					<configuration>
 						<!-- disable as default -->
 						<skip>true</skip>
-						<deployAtEnd>true</deployAtEnd>
+						<deployAtEnd>false</deployAtEnd>
 					</configuration>
 				</plugin>
 				<plugin>
