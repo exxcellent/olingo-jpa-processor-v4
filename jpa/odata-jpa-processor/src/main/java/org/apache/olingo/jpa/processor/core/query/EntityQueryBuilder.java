@@ -169,17 +169,21 @@ public class EntityQueryBuilder extends AbstractCriteriaQueryBuilder<CriteriaQue
     final PathSelectors paths = buildSelectionPathList(uriResource);
     List<JPASelector> usedPaths = new LinkedList<JPASelector>(paths.getRequestedPaths());    
     boolean hasExpands = processExpandOption && !Util.determineExpands(getServiceDocument(), getNavigation()).isEmpty();
-    if(hasExpands || getQueryEndType().hasStream()) {
+    final boolean selectsAdditionalPaths = hasExpands || getQueryEndType().hasStream();
+    if(selectsAdditionalPaths) {
       //for expands and streams we have to select at least also the key and stream attributes for later... 
       usedPaths.addAll(paths.getAdditionalPaths());
     }
     
     final Map<JPAAttribute<?>, List<JPASelector>> elementCollectionMap = separateElementCollectionPaths(usedPaths);
+    if (!selectsAdditionalPaths && !elementCollectionMap.isEmpty()) {
+      // the @ElementCollection rows are assigned to their owner by its key
+      usedPaths.addAll(paths.getAdditionalPaths());
+    }
 
     // use selection for reduced list
     final List<Selection<?>> joinSelections = createSelectClause(usedPaths);
-
-    cq.multiselect(joinSelections);
+    cq.select(getCriteriaBuilder().tuple(joinSelections));
 
     final jakarta.persistence.criteria.Expression<Boolean> whereClause = createWhere();
     if (whereClause != null) {
@@ -241,12 +245,17 @@ public class EntityQueryBuilder extends AbstractCriteriaQueryBuilder<CriteriaQue
     final QueryEntityResult queryResult = new QueryEntityResult(intermediateResult, requestedAttributes,
         getQueryEndType());
 
-    // load not yet processed @ElementCollection attribute content
-    queryResult.putElementCollectionResults(readElementCollections(elementCollectionMap));
+    final List<Tuple> startEntityRows = (elementCollectionMap.isEmpty() && !hasExpands) ? Collections.emptyList()
+        : determineStartEntityRowsForDependentQueries(intermediateResult);
+
+    if (!intermediateResult.isEmpty()) {
+      // load not yet processed @ElementCollection attribute content, only if result is not empty
+      queryResult.putElementCollectionResults(readElementCollections(elementCollectionMap, startEntityRows));
+    }
 
     if (processExpandOption && !intermediateResult.isEmpty()) {
       // generate expand queries only for non empty entity result list
-      queryResult.putExpandResults(readExpandEntities());
+      queryResult.putExpandResults(readExpandEntities(startEntityRows));
     }
     // Count entities affected by f$filter+$search etc. if requested
     final CountOption countOption = uriResource.getCountOption();
@@ -302,7 +311,7 @@ public class EntityQueryBuilder extends AbstractCriteriaQueryBuilder<CriteriaQue
    * @throws ODataApplicationException
    * @throws ODataJPAModelException
    */
-  private Map<JPAAssociationPath, ExpandQueryEntityResult> readExpandEntities()
+  private Map<JPAAssociationPath, ExpandQueryEntityResult> readExpandEntities(final List<Tuple> startEntityRows)
           throws ODataApplicationException, ODataJPAModelException {
 
     final Map<JPAAssociationPath, ExpandQueryEntityResult> allExpResults =
@@ -316,15 +325,18 @@ public class EntityQueryBuilder extends AbstractCriteriaQueryBuilder<CriteriaQue
     final EntityManager em = getEntityManager();
 
     for (final Entry<NavigationViaExpand, JPAAssociationPath> itemExpand : expandMapList.entrySet()) {
-      // an expand is handled as navigation to that entity type, so we can (re)use the entity query
-      final EntityQueryBuilder expandQuery = new EntityQueryBuilder(context, itemExpand.getKey(), em, serviceMetadata);
       LOG.log(Level.FINE, "Process $expand for: " + getQueryResultNavigationKeyBuilder().getNavigationLabel() + "#"
           + itemExpand.getValue().getAlias());
-      final QueryEntityResult expandResult = expandQuery.executeInternal(true);
-      // convert result list to expand entity navigation key mapping structure
-      allExpResults.put(itemExpand.getValue(), new ExpandQueryEntityResult(itemExpand.getValue(), expandResult,
-          expandQuery
-          .getLastAffectingNavigationKeyBuilder()));
+      for (final List<Tuple> batch : splitIntoBatches(startEntityRows)) {
+        // an expand is handled as navigation to that entity type, so we can (re)use the entity query
+        final EntityQueryBuilder expandQuery = new EntityQueryBuilder(context, itemExpand.getKey(), em,
+            serviceMetadata);
+        expandQuery.setStartEntityRows(batch);
+        final QueryEntityResult expandResult = expandQuery.executeInternal(true);
+        // convert result list to expand entity navigation key mapping structure
+        allExpResults.merge(itemExpand.getValue(), new ExpandQueryEntityResult(itemExpand.getValue(), expandResult,
+            expandQuery.getLastAffectingNavigationKeyBuilder()), ExpandQueryEntityResult::merge);
+      }
     }
 
     return allExpResults;
@@ -607,8 +619,8 @@ public class EntityQueryBuilder extends AbstractCriteriaQueryBuilder<CriteriaQue
   }
 
   private final Map<JPAAttribute<?>, QueryElementCollectionResult> readElementCollections(
-      final Map<JPAAttribute<?>, List<JPASelector>> elementCollectionMap) throws ODataApplicationException,
-  ODataJPAModelException {
+      final Map<JPAAttribute<?>, List<JPASelector>> elementCollectionMap, final List<Tuple> startEntityRows)
+          throws ODataApplicationException, ODataJPAModelException {
     if (elementCollectionMap.isEmpty()) {
       return Collections.emptyMap();
     }
@@ -620,10 +632,12 @@ public class EntityQueryBuilder extends AbstractCriteriaQueryBuilder<CriteriaQue
     for (final Entry<JPAAttribute<?>, List<JPASelector>> entry : elementCollectionMap.entrySet()) {
       // create separate SELECT for every entry (affected attribute)
       final JPAAttribute<?> attribute = entry.getKey();
-      final ElementCollectionQueryBuilder query = new ElementCollectionQueryBuilder(owningType, attribute,
-          entry.getValue(), getContext(), getNavigation(), getEntityManager());
-      final QueryElementCollectionResult result = query.execute();
-      allResults.put(attribute, result);
+      for (final List<Tuple> batch : splitIntoBatches(startEntityRows)) {
+        final ElementCollectionQueryBuilder query = new ElementCollectionQueryBuilder(owningType, attribute,
+            entry.getValue(), getContext(), getNavigation(), getEntityManager());
+        query.setStartEntityRows(batch);
+        allResults.merge(attribute, query.execute(), QueryElementCollectionResult::merge);
+      }
     }
     return allResults;
   }

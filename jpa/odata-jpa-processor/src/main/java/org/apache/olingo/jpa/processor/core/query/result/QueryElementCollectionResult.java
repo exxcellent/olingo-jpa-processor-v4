@@ -34,4 +34,14 @@ public final class QueryElementCollectionResult {
     return resultValues.get(owningEntityKey);
   }
 
+  /**
+   * Merges the result of another batch of the same @ElementCollection query into this result.
+   *
+   * @return This result.
+   */
+  public QueryElementCollectionResult merge(final QueryElementCollectionResult other) {
+    AbstractEntityQueryResult.mergeResult(resultValues, other.resultValues);
+    return this;
+  }
+
 }
