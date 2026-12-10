@@ -1,14 +1,14 @@
 name: Produce/Upload coverage report for OData-JPA-Adapter (jakarta) to Codedov
 on:
-  release:
-    types: [released]
+  #release:
+  #  types: [released]
   push:
     branches:
       - main-jakarta
   
 jobs:
   deployment:
-    environment: production
+    environment: integration
     runs-on: ubuntu-latest
     name: Coverage report
     steps:
