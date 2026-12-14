@@ -23,19 +23,12 @@ import org.apache.olingo.client.api.uri.QueryOption;
 import org.apache.olingo.client.api.uri.URIBuilder;
 import org.apache.olingo.commons.api.ex.ODataException;
 import org.apache.olingo.commons.api.http.HttpStatusCode;
-import org.apache.olingo.jpa.processor.core.database.JPA_H2DatabaseProcessor;
-import org.apache.olingo.jpa.processor.core.mapping.JPAAdapter;
 import org.apache.olingo.jpa.processor.core.util.ServerCallSimulator;
 import org.apache.olingo.jpa.processor.core.util.TestBase;
-import org.apache.olingo.jpa.processor.core.util.TestGenericJPAPersistenceAdapter;
-import org.apache.olingo.jpa.test.util.AbstractTest;
-import org.apache.olingo.jpa.test.util.Constant;
-import org.apache.olingo.jpa.test.util.DataSourceHelper;
 import org.junit.jupiter.api.Test;
 
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ArrayNode;
-import tools.jackson.databind.node.JsonNodeFactory;
 import tools.jackson.databind.node.NullNode;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -493,7 +486,7 @@ public class TestJPAProcessorExpand extends TestBase {
 
   /**
    * The $expand or @ElementCollection of a page ($top/$skip) must be the same as for the same entities without
-   * paging. Checked with one query per $expand/@ElementCollection and with one query per row of the page (batches).
+   * paging.
    *
    * @param options Additional query options, used for the complete and the paged request.
    * @param collection The $expand or @ElementCollection attribute that must not be empty for the page. Compared without
@@ -508,31 +501,7 @@ public class TestJPAProcessorExpand extends TestBase {
     final ArrayNode all = complete.getJsonObjectValues();
     assertTrue(all.size() > skip + top);
 
-    assertPageHasSameContent(persistenceAdapter, all, entitySet, orderBy, options, collection, skip, top);
-    // the tests use H2 (see TestBase), a limit of one key value means one query per row of the page
-    final JPAAdapter oneKeyValuePerQuery = new TestGenericJPAPersistenceAdapter(Constant.PUNIT_NAME, AbstractTest
-        .buildEntityManagerFactoryProperties(DataSourceHelper.DatabaseType.H2), new JPA_H2DatabaseProcessor() {
-          @Override
-          public int getMaxKeyValuesPerQuery() {
-            return 1;
-          }
-
-          @Override
-          public int getMaxCompoundKeyValuesPerQuery() {
-            return 1;
-          }
-        });
-    try {
-      assertPageHasSameContent(oneKeyValuePerQuery, all, entitySet, orderBy, options, collection, skip, top);
-    } finally {
-      oneKeyValuePerQuery.dispose();
-    }
-  }
-
-  private void assertPageHasSameContent(final JPAAdapter adapter, final ArrayNode all, final String entitySet,
-      final String orderBy, final UnaryOperator<URIBuilder> options, final String collection, final int skip,
-      final int top) throws IOException, ODataException {
-    final ServerCallSimulator paged = new ServerCallSimulator(adapter, options.apply(newUriBuilder()
+    final ServerCallSimulator paged = new ServerCallSimulator(persistenceAdapter, options.apply(newUriBuilder()
         .appendEntitySetSegment(entitySet).orderBy(orderBy)).skip(skip).top(top));
     paged.execute(HttpStatusCode.OK.getStatusCode());
     final ArrayNode page = paged.getJsonObjectValues();
@@ -551,29 +520,9 @@ public class TestJPAProcessorExpand extends TestBase {
 
   private static List<String> sortedEntries(final JsonNode collection) {
     final List<String> entries = new ArrayList<>();
-    collection.forEach(entry -> entries.add(sortedProperties(entry).toString()));
+    collection.forEach(entry -> entries.add(entry.toString()));
     Collections.sort(entries);
     return entries;
-  }
-
-  /**
-   * The order of the properties depends on the JPA provider, e.g. it differs between two Hibernate entity manager
-   * factories.
-   */
-  private static JsonNode sortedProperties(final JsonNode node) {
-    if (node.isObject()) {
-      final List<String> names = new ArrayList<>(node.propertyNames());
-      Collections.sort(names);
-      final ObjectNode sorted = JsonNodeFactory.instance.objectNode();
-      names.forEach(name -> sorted.set(name, sortedProperties(node.get(name))));
-      return sorted;
-    }
-    if (node.isArray()) {
-      final ArrayNode sorted = JsonNodeFactory.instance.arrayNode();
-      node.forEach(element -> sorted.add(sortedProperties(element)));
-      return sorted;
-    }
-    return node;
   }
 
   @Test

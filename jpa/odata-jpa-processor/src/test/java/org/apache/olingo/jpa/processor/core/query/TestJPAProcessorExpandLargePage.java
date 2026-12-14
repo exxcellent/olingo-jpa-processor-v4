@@ -17,8 +17,8 @@ import tools.jackson.databind.node.ArrayNode;
 import jakarta.persistence.EntityManager;
 
 /**
- * A page ($top) with more rows than the database processor allows key values per query, so the $expand is split into
- * several queries. Uses H2 (see {@link TestBase}): 10000 key values for one key column, 1000 for compound keys.
+ * A large page ($top): the $expand is restricted to all keys of the page in one query, without a limit. Uses H2 (see
+ * {@link TestBase}).
  */
 public class TestJPAProcessorExpandLargePage extends TestBase {
 
@@ -28,10 +28,10 @@ public class TestJPAProcessorExpandLargePage extends TestBase {
   private static final int ROWS_PER_INSERT = 500;
 
   @Test
-  public void testPageLargerThanBatchLimit() throws IOException, ODataException {
+  public void testLargePage() throws IOException, ODataException {
     createData();
 
-    // one key column: 12000 organizations in two queries for the roles, only every second organization has one
+    // only every second organization has a role
     final ArrayNode organizations = execute(newUriBuilder().appendEntitySetSegment("Organizations").filter("Name1 eq '"
         + NAME + "'").orderBy("ID").top(ORGANIZATIONS).expand("Roles"));
     assertEquals(ORGANIZATIONS, organizations.size());
@@ -44,14 +44,6 @@ public class TestJPAProcessorExpandLargePage extends TestBase {
       if (i % 2 == 0) {
         assertEquals(id, roles.get(0).get("BusinessPartnerID").asString());
       }
-    }
-
-    // two key columns: 6000 roles in twelve queries for their business partners
-    final ArrayNode roles = execute(newUriBuilder().appendEntitySetSegment("BusinessPartnerRoles").filter(
-        "RoleCategory eq '" + ROLE + "'").orderBy("BusinessPartnerID").top(ORGANIZATIONS).expand("BusinessPartner"));
-    assertEquals(ORGANIZATIONS / 2, roles.size());
-    for (final JsonNode role : roles) {
-      assertEquals(role.get("BusinessPartnerID").asString(), role.get("BusinessPartner").get("ID").asString());
     }
   }
 
