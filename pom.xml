@@ -17,7 +17,7 @@
 
 		<slf4j.version>2.0.20</slf4j.version>
 		<logback.version>1.6.6</logback.version>
-		<olingo.version>6.0.1</olingo.version>
+		<olingo.version>6.1.0</olingo.version>
 		<jetty.version>11.0.26</jetty.version>
         <jersey.version>4.0.3</jersey.version>
 		<jackson.version>3.3.0</jackson.version>

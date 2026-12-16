@@ -92,7 +92,7 @@ public class DynamicEdmProperty implements EdmProperty {
 
   @Override
   public boolean isUnicode() {
-    return false;
+    return true; //always
   }
 
   @Override
