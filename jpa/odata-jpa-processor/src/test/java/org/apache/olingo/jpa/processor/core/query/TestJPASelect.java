@@ -3,6 +3,7 @@ package org.apache.olingo.jpa.processor.core.query;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import java.io.IOException;
@@ -32,6 +33,44 @@ public class TestJPASelect extends TestBase {
     assertEquals(99, p.get("ID").asLong());
     assertEquals(2, ((ArrayNode) p.get("PhoneNumbers")).size());
     assertNotNull(((ArrayNode) p.get("PhoneNumbers")).get(0).get("phoneNumber"));
+  }
+
+  /**
+   * The key is required to assign the @ElementCollection to its owner, even if not selected.
+   */
+  @Test
+  public void testSelectElementCollectionWithoutKey() throws IOException, ODataException {
+    final URIBuilder uriBuilder = newUriBuilder().appendEntitySetSegment("Persons").select("FirstName", "PhoneNumbers")
+        .filter("ID eq '99'");
+    final ServerCallSimulator helper = new ServerCallSimulator(persistenceAdapter, uriBuilder);
+    helper.execute(HttpStatusCode.OK.getStatusCode());
+
+    final ArrayNode persons = helper.getJsonObjectValues();
+    assertEquals(1, persons.size());
+    assertEquals(2, ((ArrayNode) persons.get(0).get("PhoneNumbers")).size());
+  }
+
+  /**
+   * @see #testSelectElementCollectionWithoutKey()
+   */
+  @Test
+  public void testSelectElementCollectionWithoutKeyOfPage() throws IOException, ODataException {
+    final ServerCallSimulator withKey = new ServerCallSimulator(persistenceAdapter, newUriBuilder()
+        .appendEntitySetSegment("Persons").select("ID", "PhoneNumbers").orderBy("ID").skip(1).top(2));
+    withKey.execute(HttpStatusCode.OK.getStatusCode());
+    final ServerCallSimulator withoutKey = new ServerCallSimulator(persistenceAdapter, newUriBuilder()
+        .appendEntitySetSegment("Persons").select("PhoneNumbers").orderBy("ID").skip(1).top(2));
+    withoutKey.execute(HttpStatusCode.OK.getStatusCode());
+
+    final ArrayNode expected = withKey.getJsonObjectValues();
+    final ArrayNode actual = withoutKey.getJsonObjectValues();
+    assertEquals(2, actual.size());
+    int numberOfPhoneNumbers = 0;
+    for (int i = 0; i < expected.size(); i++) {
+      assertEquals(expected.get(i).get("PhoneNumbers"), actual.get(i).get("PhoneNumbers"));
+      numberOfPhoneNumbers += actual.get(i).get("PhoneNumbers").size();
+    }
+    assertTrue(numberOfPhoneNumbers > 0);
   }
 
   /**
