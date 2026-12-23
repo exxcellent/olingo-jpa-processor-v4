@@ -168,7 +168,7 @@ public class EntityAggregationQueryBuilder extends AbstractCriteriaQueryBuilder<
     final List<JPAAssociationAttribute> orderByNaviAttributes = extractOrderByNaviAttributes();
     /* final Map<String, From<?, ?>> resultsetAffectingTables = */ createFromClause(orderByNaviAttributes);
 
-    cq.multiselect(createAggregationSelect());
+    cq.select(getCriteriaBuilder().tuple(createAggregationSelect()));
 
     final jakarta.persistence.criteria.Expression<Boolean> whereClause = createWhere();
     if (whereClause != null) {

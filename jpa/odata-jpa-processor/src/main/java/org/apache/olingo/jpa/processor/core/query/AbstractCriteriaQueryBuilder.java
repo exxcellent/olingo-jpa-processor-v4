@@ -54,6 +54,7 @@ import jakarta.persistence.criteria.From;
 import jakarta.persistence.criteria.Join;
 import jakarta.persistence.criteria.JoinType;
 import jakarta.persistence.criteria.Path;
+import jakarta.persistence.criteria.Predicate;
 import jakarta.persistence.criteria.Selection;
 import jakarta.persistence.criteria.Subquery;
 
@@ -112,6 +113,11 @@ public abstract class AbstractCriteriaQueryBuilder<QT extends CriteriaQuery<DT>,
   private final List<UriParameter> keyPredicates;
   private final NavigationKeyBuilder jpaStartNavigationKeyBuilder;
   private List<NavigationBuilder> navigationQueryList = null;
+  /**
+   * The rows of the starting entity this query is restricted to, empty for no restriction.
+   * @see #setStartEntityRows(List)
+   */
+  private List<Tuple> startEntityRows = Collections.emptyList();
   private InitializationState initStateType = InitializationState.NotInitialized;
   @Inject
   private QueryRequestCustomizer queryCustomizer = null;
@@ -369,6 +375,76 @@ public abstract class AbstractCriteriaQueryBuilder<QT extends CriteriaQuery<DT>,
     }
   }
 
+  /**
+   * $top/$skip cannot be applied to dependent queries ($expand, @ElementCollection), because they select another number
+   * of rows. So a query with $top has to hand over its result to limit the dependent queries to the entities of that
+   * result. With $skip only, the result is the rest of the entities: limiting the dependent queries to them would bind
+   * all of their keys as parameters, but hardly reduce the rows they read.
+   *
+   * @param queryResult The result of this query.
+   * @return The rows to {@link #setStartEntityRows(List) limit} dependent queries or an empty list if dependent
+   * queries must not be limited.
+   */
+  protected final List<Tuple> determineStartEntityRowsForDependentQueries(final List<Tuple> queryResult)
+      throws ODataJPAQueryException {
+    if (!startEntityRows.isEmpty()) {
+      // we are a restricted dependent query, the restriction is still the same for our dependent queries
+      return startEntityRows;
+    }
+    // with navigation the rows are no longer rows of the starting entity (this is always the case for dependent
+    // queries, so an unrestricted dependent query never restricts its own dependent queries)
+    if (determineTopValue() == null || !navigationQueryList.isEmpty() || queryResult.isEmpty()) {
+      return Collections.emptyList();
+    }
+    return queryResult;
+  }
+
+  /**
+   * The rows are bound as parameters without a limit: the number of parameters a database or JPA provider accepts in
+   * one query differs and is not handled here. Applications with larger pages must limit $top themselves.
+   *
+   * @param rows The rows of {@link #getQueryStartFrom() starting} entity the query must be limited to.
+   * @see #determineStartEntityRowsForDependentQueries(List)
+   */
+  protected final void setStartEntityRows(final List<Tuple> rows) {
+    this.startEntityRows = rows;
+  }
+
+  private jakarta.persistence.criteria.Expression<Boolean> createWhereFromStartEntityRows() {
+    if (startEntityRows.isEmpty()) {
+      return null;
+    }
+    final List<JPASelector> keyPaths = jpaStartNavigationKeyBuilder.getNavigationKeyPaths();
+    if (keyPaths.size() == 1) {
+      final List<Object> keyValues = new ArrayList<>(startEntityRows.size());
+      for (final Tuple row : startEntityRows) {
+        keyValues.add(row.get(keyPaths.get(0).getAlias()));
+      }
+      return createStartEntityKeyPath(keyPaths.get(0)).in(keyValues);
+    }
+    // multiple key columns cannot be expressed as IN. One OR over all rows instead of nesting them pairwise, a page
+    // can contain hundreds of rows.
+    final List<Path<?>> keyColumns = new ArrayList<>(keyPaths.size());
+    for (final JPASelector keyPath : keyPaths) {
+      keyColumns.add(createStartEntityKeyPath(keyPath));
+    }
+    final List<Predicate> rowConditions = new ArrayList<>(startEntityRows.size());
+    for (final Tuple row : startEntityRows) {
+      final List<Predicate> keyConditions = new ArrayList<>(keyPaths.size());
+      for (int i = 0; i < keyPaths.size(); i++) {
+        keyConditions.add(getCriteriaBuilder().equal(keyColumns.get(i), row.get(keyPaths.get(i).getAlias())));
+      }
+      rowConditions.add(getCriteriaBuilder().and(keyConditions.toArray(new Predicate[0])));
+    }
+    return getCriteriaBuilder().or(rowConditions.toArray(new Predicate[0]));
+  }
+
+  private Path<?> createStartEntityKeyPath(final JPASelector keyPath) {
+    // same path as used to select the keys of starting entity
+    return convertToCriteriaAliasPath(getQueryStartFrom(), keyPath, jpaStartNavigationKeyBuilder
+        .getNavigationAliasPrefix());
+  }
+
   private List<NavigationBuilder> createNavigationElements() throws ODataJPAModelException, ODataApplicationException {
 
     final List<UriResource> resourceParts = uriNavigation.getUriResourceParts();
@@ -447,6 +523,7 @@ public abstract class AbstractCriteriaQueryBuilder<QT extends CriteriaQuery<DT>,
     final jakarta.persistence.criteria.Expression<Boolean> accessConditionerClause =
         createWhereFromAccessConditioner();
     whereCondition = combineAND(whereCondition, accessConditionerClause);
+    whereCondition = combineAND(whereCondition, createWhereFromStartEntityRows());
 
     // http://docs.oasis-open.org/odata/odata/v4.0/errata02/os/complete/part1-protocol/odata-v4.0-errata02-os-part1-protocol-complete.html#_Toc406398301
     // http://docs.oasis-open.org/odata/odata/v4.0/errata02/os/complete/part2-url-conventions/odata-v4.0-errata02-os-part2-url-conventions-complete.html#_Toc406398094
