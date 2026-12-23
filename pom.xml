@@ -4,7 +4,7 @@
 
 	<groupId>de.exxcellent.olingo-generic-processor</groupId>
 	<artifactId>olingo-generic-processor-root-pom</artifactId>
-	<version>3.0.0</version>
+	<version>3.1.0</version>
 	<packaging>pom</packaging>
 
 	<name>OData-JPA-Adapter Root POM</name>
@@ -17,7 +17,7 @@
 
 		<slf4j.version>2.0.20</slf4j.version>
 		<logback.version>1.6.6</logback.version>
-		<olingo.version>6.0.1</olingo.version>
+		<olingo.version>6.1.0</olingo.version>
 		<jetty.version>11.0.26</jetty.version>
         <jersey.version>4.0.3</jersey.version>
 		<jackson.version>3.3.0</jackson.version>
@@ -332,7 +332,7 @@
 					<configuration>
 						<!-- disable as default -->
 						<skip>true</skip>
-						<deployAtEnd>true</deployAtEnd>
+						<deployAtEnd>false</deployAtEnd>
 					</configuration>
 				</plugin>
 				<plugin>

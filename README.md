@@ -15,7 +15,7 @@ Developers using this library have to write only a few lines of code to get a se
 * Sorting + filtering for results
 
 # Baseline
-The library is active developed only for the more modern `jakarta` namespace (since 3.0.0), requiring a proper Java version. The _javax_ support (for Java 8+) ends with version 1.4.0 (still available) is not longer maintained (see [main-javax](https://github.com/exxcellent/olingo-jpa-processor-v4/tree/main-javax)). The versions 1.4.0 and 3.0.0 are identically in functionality, but newer versions will be improved.
+The library is active developed only for the more modern `jakarta` namespace (since 3.0.0), requiring a proper Java version. The _javax_ support (for Java 8+) ends with version 1.4.0 (still available) and is not longer maintained (see [main-javax](https://github.com/exxcellent/olingo-jpa-processor-v4/tree/main-javax)). The versions 1.4.0 and 3.0.0 are identically in functionality, but newer versions will be improved.
 * _jakarta_  means Java 21+
 * This variant is using [Olingo](https://github.com/exxcellent/olingo-odata4) >= 6.x (a fork of retired original [Olingo](https://github.com/apache/olingo-odata4) <= 5.x)
 * The branch [main-jakarta](https://github.com/exxcellent/olingo-jpa-processor-v4/tree/main-jakarta) contains the content.

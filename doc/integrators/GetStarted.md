@@ -17,10 +17,13 @@ There are some assumptions to enable this JPA adapter library for your project:
 <settings>
   <mirrors>
     <mirror>
-      <id>my_mirror</id>
-      <name>my internal repository</name>
+      <id>my-oadat-japa-adapter-mirror</id>
       <url>https://packagecloud.io/exxcellent/olingo-jpa-processor-v4/maven2</url>
       <mirrorOf>external:*</mirrorOf>
+    </mirror>
+    <mirror>
+      <id>my-olingo-mirror</id>
+      <!-- see declaration for pom.xml to adapt -->
     </mirror>
   </mirrors>
 </settings>
@@ -48,7 +51,7 @@ or in the _pom.xml_:
       <url>http://repo2.maven.org/maven2</url>
     </repository>
     <repository>
-      <id>packagecloud</id>
+      <id>packagecloud-oadata-jpa-adapter</id>
       <url>https://packagecloud.io/exxcellent/olingo-jpa-processor-v4/maven2</url>
       <releases>
         <enabled>true</enabled>
@@ -57,6 +60,11 @@ or in the _pom.xml_:
         <enabled>true</enabled>
       </snapshots>
     </repository>
+    <!-- Olingo in version >= 6.x must be taken from maven repo provided by the fork -->
+    <repository>
+      <id>packagecloud-olingo</id>
+      <url>https://packagecloud.io/eXXcellent/olingo/maven2</url>
+    </repository>    
   </repositories>
 </project>
 ```

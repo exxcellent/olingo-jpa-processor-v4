@@ -117,6 +117,10 @@ public class ServerCallSimulator {
     req.setUserPrincipal(principal);
   }
 
+  /**
+   * 
+   * @param status Expected result status code to return call without thrown error.
+   */
   public void execute(final int status) throws ODataException, UnsupportedEncodingException {
     this.resp = new HttpServletResponseDouble();
     final JPAODataServletHandler handler = createServletHandler();
@@ -126,7 +130,7 @@ public class ServerCallSimulator {
     LOG.info("Execute " + URLDecoder.decode(req.getRequestTestExecutionURI().toString(), "UTF-8") + "...");
     handler.process(req, resp);
     executed = true;
-    assertEquals(status, getStatus());
+    assertEquals(status, getStatus(), () -> this.internalResult());
   }
 
   protected JPAODataServletHandler createServletHandler() throws ODataException {
@@ -161,6 +165,14 @@ public class ServerCallSimulator {
     return resp.getStatus();
   }
 
+  private String internalResult() {
+    try {
+      return getRawResult();
+    } catch (IOException e) {
+      throw new RuntimeException(e);
+    }
+  }
+  
   public String getRawResult() throws IOException {
     if (!executed) {
       throw new IllegalStateException("call execute() before");

@@ -11,10 +11,10 @@ import org.apache.olingo.jpa.cdi.Inject;
 import org.apache.olingo.jpa.metadata.api.JPAEdmProvider;
 import org.apache.olingo.jpa.metadata.core.edm.mapper.api.JPAEntityType;
 import org.apache.olingo.jpa.metadata.core.edm.mapper.impl.IntermediateAction;
+import org.apache.olingo.jpa.processor.core.exception.ODataSecurityException;
 import org.apache.olingo.jpa.security.AccessDefinition;
 import org.apache.olingo.jpa.security.ODataEntityAccess;
 import org.apache.olingo.jpa.security.ODataOperationAccess;
-import org.apache.olingo.server.api.ODataApplicationException;
 import org.apache.olingo.server.api.ODataRequest;
 import org.apache.olingo.server.api.uri.UriInfo;
 import org.apache.olingo.server.api.uri.UriResource;
@@ -115,7 +115,7 @@ public class AnnotationBasedSecurityInceptor implements SecurityInceptor {
   }
 
   @Override
-  public void authorize(final ODataRequest odRequest, final UriInfo uriInfo) throws ODataApplicationException {
+  public void authorize(final ODataRequest odRequest, final UriInfo uriInfo) throws ODataSecurityException {
 
     if (jpaProvider == null) {
       throw new IllegalStateException("DepdencyInjection not working, missing "+JPAEdmProvider.class.getSimpleName());
@@ -156,35 +156,35 @@ public class AnnotationBasedSecurityInceptor implements SecurityInceptor {
     }
   }
 
-  protected void authorizeAll(final ODataRequest odRequest, final UriInfo uriInfo) throws ODataApplicationException {
+  protected void authorizeAll(final ODataRequest odRequest, final UriInfo uriInfo) throws ODataSecurityException {
     // accept every time (no implemented yet)
     LOG.warning(uriInfo.getKind() + " call not covered by security inceptor");
   }
 
   protected void authorizeCrossjoin(final ODataRequest odRequest, final UriInfo uriInfo)
-      throws ODataApplicationException {
+      throws ODataSecurityException {
     // accept every time (no implemented yet)
     LOG.warning(uriInfo.getKind() + " call not covered by security inceptor");
   }
 
   protected void authorizeBatch(final ODataRequest odRequest, final UriInfo uriInfo)
-      throws ODataApplicationException {
+      throws ODataSecurityException {
     // accept every time
     LOG.warning(uriInfo.getKind() + " call not covered by security inceptor");
   }
 
   protected void authorizeMetadata(final ODataRequest odRequest, final UriInfo uriInfo)
-      throws ODataApplicationException {
+      throws ODataSecurityException {
     // accept every time
   }
 
   protected void authorizeService(final ODataRequest odRequest, final UriInfo uriInfo)
-      throws ODataApplicationException {
+      throws ODataSecurityException {
     // accept every time
   }
 
   protected void authorizeResource(final ODataRequest odRequest, final UriInfo uriInfo)
-      throws ODataApplicationException {
+      throws ODataSecurityException {
     final int lastPathSegmentIndex = uriInfo.getUriResourceParts().size() - 1;
     final UriResource lastPathSegment = uriInfo.getUriResourceParts().get(lastPathSegmentIndex);
     final HttpMethod method = odRequest.getMethod();
@@ -243,19 +243,19 @@ public class AnnotationBasedSecurityInceptor implements SecurityInceptor {
   }
 
   private void checkResourceAccess(final HttpMethod method, final UriResourcePartTyped uriResource)
-      throws ODataApplicationException {
+      throws ODataSecurityException {
     if (uriResource == null) {
       return;
     }
     final EdmType type = uriResource.getType();
-    final JPAEntityType jpaEntity = jpaProvider.getServiceDocument().getEntityType(type);
+    final JPAEntityType<?> jpaEntity = jpaProvider.getServiceDocument().getEntityType(type);
     final SecurityConfiguration securityConfiguration = determineEffectiveEntitySecurityConfiguration(method,
         jpaEntity);
     checkSecurityConfiguration(securityConfiguration);
   }
 
   private void checkMethodAccess(final HttpMethod method, final UriResourceAction uriAction)
-      throws ODataApplicationException {
+      throws ODataSecurityException {
     if (uriAction.getAction() == null) {
       return;
     }
@@ -267,7 +267,7 @@ public class AnnotationBasedSecurityInceptor implements SecurityInceptor {
   }
 
   private void checkSecurityConfiguration(final SecurityConfiguration effectiveSecurityConfiguration)
-      throws ODataApplicationException {
+      throws ODataSecurityException {
     if (effectiveSecurityConfiguration == null) {
       return;
     }
@@ -276,11 +276,11 @@ public class AnnotationBasedSecurityInceptor implements SecurityInceptor {
       if (httpRequest.getUserPrincipal() == null) {
         try {
           if (!httpRequest.authenticate(httpResponse)) {
-            throw new ODataApplicationException("Authentication required",
+            throw new ODataSecurityException("Authentication required",
                 HttpStatusCode.UNAUTHORIZED.getStatusCode(), Locale.ENGLISH, "AuthenticationRequired");
           }
         } catch (ServletException | IOException e) {
-          throw new ODataApplicationException("Authentication request failed",
+          throw new ODataSecurityException("Authentication request failed",
               HttpStatusCode.UNAUTHORIZED.getStatusCode(), Locale.ENGLISH, "AuthenticationFailed");
         }
       }
@@ -295,13 +295,13 @@ public class AnnotationBasedSecurityInceptor implements SecurityInceptor {
 
     // check role
     if (!isInRole(roles)) {
-      throw new ODataApplicationException("Authorization not given", HttpStatusCode.FORBIDDEN.getStatusCode(),
+      throw new ODataSecurityException("Authorization not given", HttpStatusCode.FORBIDDEN.getStatusCode(),
           Locale.ENGLISH, "NotAuthorized");
     }
   }
 
   private SecurityConfiguration determineEffectiveEntitySecurityConfiguration(final HttpMethod method,
-      final JPAEntityType jpaEntity) throws ODataApplicationException {
+      final JPAEntityType<?> jpaEntity) throws ODataSecurityException {
     // ups?
     if (jpaEntity == null) {
       return globalDefaultEntitySecurityConfiguration;
@@ -311,7 +311,7 @@ public class AnnotationBasedSecurityInceptor implements SecurityInceptor {
   }
 
   private SecurityConfiguration determineEffectiveResourceSecurityConfiguration(final HttpMethod method,
-      final Class<?> classResource) throws ODataApplicationException {
+      final Class<?> classResource) throws ODataSecurityException {
 
     final ODataEntityAccess annoAccess = classResource.getAnnotation(ODataEntityAccess.class);
     if (annoAccess == null) {
@@ -320,7 +320,7 @@ public class AnnotationBasedSecurityInceptor implements SecurityInceptor {
 
     final AccessDefinition[] httpMethodMappings = annoAccess.value();
     if (httpMethodMappings == null) {
-      throw new ODataApplicationException("Authorization mapping not given",
+      throw new ODataSecurityException("Authorization mapping not given",
           HttpStatusCode.FORBIDDEN.getStatusCode(),
           Locale.ENGLISH, "NotAuthorized");
     }
@@ -333,7 +333,7 @@ public class AnnotationBasedSecurityInceptor implements SecurityInceptor {
       break;
     }
     if (effectiveAccessDefinition == null) {
-      throw new ODataApplicationException("Authorization mapping not defined for " + method.name(),
+      throw new ODataSecurityException("Authorization mapping not defined for " + method.name(),
           HttpStatusCode.FORBIDDEN.getStatusCode(), Locale.ENGLISH, "NotAuthorized");
     }
     return new SecurityConfiguration(effectiveAccessDefinition.authenticationRequired(),
@@ -341,7 +341,7 @@ public class AnnotationBasedSecurityInceptor implements SecurityInceptor {
   }
 
   private SecurityConfiguration determineEffectiveOperationSecurityConfiguration(final HttpMethod method,
-      final IntermediateAction jpaAction) throws ODataApplicationException {
+      final IntermediateAction jpaAction) throws ODataSecurityException {
     //ups?
     if (jpaAction == null) {
       return globalDefaultOperationSecurityConfiguration;

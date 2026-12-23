@@ -4,6 +4,7 @@ import java.lang.reflect.AnnotatedElement;
 import java.lang.reflect.InvocationTargetException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.logging.Logger;
 import java.util.stream.Collectors;
 
 import jakarta.persistence.metamodel.EntityType;
@@ -30,6 +31,8 @@ import org.apache.olingo.jpa.metadata.core.edm.mapper.exception.ODataJPAModelExc
 class IntermediateEntityTypeJPA<X> extends AbstractStructuredTypeJPA<X, EntityType<X>, CsdlEntityType> implements
 JPAEntityType<X> {
 
+  protected final static Logger LOG = Logger.getLogger(IntermediateEntityTypeJPA.class.getName());
+  
   private CsdlEntityType csdlEntityType;
   private boolean hasEtag = false;
   private final DataAccessConditioner<X> dac;
@@ -59,6 +62,7 @@ JPAEntityType<X> {
     if (entityAnnotation == null || entityAnnotation.edmEntitySetName() == null || entityAnnotation.edmEntitySetName()
         .isEmpty()) {
       // default naming
+      LOG.warning("You should explicit set 'edmEntitySetName' for @ODataEntity in " + entityClass.getSimpleName()+". The auto naming will be removed in one of the next versions!");
       return getNameBuilder().buildEntitySetName(getExternalName());
     }
     // manual naming

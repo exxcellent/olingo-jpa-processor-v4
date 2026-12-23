@@ -50,6 +50,8 @@ public class EnvironmentInfo {
 
   private final Map<String, Collection<Integer>> mapOfNumberCollections = new HashMap<>();
 
+  private final Map<String, String> mapOfStrings = new HashMap<>();
+  
   private EnvironmentInfo aliasEnvironment = null;
 
   public EnvironmentInfo() {
@@ -62,6 +64,9 @@ public class EnvironmentInfo {
     mapOfNumberCollections.put("numberOfEnv", Collections.singletonList(Integer.valueOf(envNames.size())));
     mapOfNumberCollections.put("NullTest", null);
     mapOfNumberCollections.put("emptyArry", new LinkedList<Integer>());
+    
+    //useful for non ascii serialization check
+    mapOfStrings.put("äöü", "+~*ß€");
   }
 
   public void setJavaVersion(final String jv) {

@@ -11,6 +11,7 @@ import org.apache.olingo.commons.api.ex.ODataException;
 import org.apache.olingo.commons.api.http.HttpMethod;
 import org.apache.olingo.commons.api.http.HttpStatusCode;
 import org.apache.olingo.jpa.exception.ODataErrorException;
+import org.apache.olingo.jpa.processor.core.exception.ODataSecurityException;
 import org.apache.olingo.jpa.processor.core.mapping.JPAAdapter;
 import org.apache.olingo.jpa.processor.core.security.SecurityInceptor;
 import org.apache.olingo.jpa.processor.core.util.ExtensibleContentTypeSupport;
@@ -82,8 +83,11 @@ class JPAODataHttpHandlerImpl extends ODataHandlerImpl implements ODataHttpHandl
 
     try {
       checkSecurity(request);
-    } catch (final ODataException e) {
+    } catch (final ODataSecurityException e) {
       JPAODataServletHandler.LOG.log(Level.FINE, "Failed to preprocess request for security checks");
+      return handleException(request, e);
+    } catch (ODataLibraryException | ODataApplicationException e) {
+      JPAODataServletHandler.LOG.log(Level.WARNING, "Preconditions for request failed:", e);
       return handleException(request, e);
     }
 

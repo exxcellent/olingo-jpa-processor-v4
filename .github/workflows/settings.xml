@@ -5,7 +5,8 @@
 	<servers>
 		<server>
 			<id>packagecloud</id>
-			<password>${env.PACKAGECLOUD_TOKEN}</password>
+			<username>${env.PACKAGECLOUD_TOKEN}</username>
+	        <password></password>
 		</server>
 	</servers>
 </settings>

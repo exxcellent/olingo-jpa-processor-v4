@@ -10,6 +10,7 @@ import org.apache.olingo.commons.api.http.HttpStatusCode;
 import org.apache.olingo.jpa.metadata.api.JPAEdmProvider;
 import org.apache.olingo.jpa.processor.JPAODataGlobalContext;
 import org.apache.olingo.jpa.processor.JPAODataRequestContext;
+import org.apache.olingo.jpa.processor.core.exception.ODataSecurityException;
 import org.apache.olingo.jpa.processor.core.mapping.JPAAdapter;
 import org.apache.olingo.jpa.processor.core.security.AnnotationBasedSecurityInceptor;
 import org.apache.olingo.jpa.processor.core.util.PrincipalMock;
@@ -18,7 +19,6 @@ import org.apache.olingo.jpa.processor.core.util.TestBase;
 import org.apache.olingo.jpa.processor.core.util.TestGenericJPAPersistenceAdapter;
 import org.apache.olingo.jpa.test.util.Constant;
 import org.apache.olingo.jpa.test.util.DataSourceHelper;
-import org.apache.olingo.server.api.ODataApplicationException;
 import org.apache.olingo.server.api.ODataRequest;
 import org.apache.olingo.server.api.uri.UriInfo;
 import org.junit.jupiter.api.Test;
@@ -166,7 +166,7 @@ public class TestDependencyInjectionDefaults extends TestBase {
     EntityManager emOlingo;
 
     @Override
-    public void authorize(final ODataRequest odRequest, final UriInfo uriInfo) throws ODataApplicationException {
+    public void authorize(final ODataRequest odRequest, final UriInfo uriInfo) throws ODataSecurityException {
       // global
       checkPresense(JPAAdapter.class, adpterOlingo, "adpterOlingo");
       checkPresense(JPAEdmProvider.class, edmProviderOlingo, "edmProviderOlingo");
